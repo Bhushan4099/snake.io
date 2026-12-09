@@ -104,3 +104,11 @@ class DQNAgent:
         agent.epsilon = 0.0
         agent.loaded_episode = ck.get("episode")
         return agent
+
+
+def load_agent(path, seed=0):
+    ck = torch.load(path, map_location="cpu", weights_only=False)
+    if ck["variant"] == "ppo":
+        from .ppo import PPOAgent
+        return PPOAgent.load(path, seed=seed)
+    return DQNAgent.load(path, seed=seed)

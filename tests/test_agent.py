@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 import torch
 from snakelab.agent import DQNAgent
+from snakelab.ppo import PPOAgent
 from snakelab.config import HParams
 from snakelab.env import SnakeEnv
 
@@ -101,3 +102,29 @@ def test_training_is_seed_reproducible():
     _, r2 = train("dqn", 3, hp)
     assert [x["score"] for x in r1] == [x["score"] for x in r2]
     assert [x["steps"] for x in r1] == [x["steps"] for x in r2]
+
+
+def test_ppo_actions_q_shape_and_save_load(tmp_path):
+    hp = small_hp(ppo_epochs=2, ppo_minibatch_size=16)
+    agent = PPOAgent(hp, seed=4)
+    state = SnakeEnv(seed=0).get_state()
+    assert agent.q_values(state).shape == (3,)
+    assert agent.act(state, epsilon=0.0) == int(np.argmax(agent.q_values(state)))
+
+    path = tmp_path / "ppo.pt"
+    agent.save(str(path), episode=12)
+    loaded = PPOAgent.load(str(path), seed=4)
+    assert loaded.variant == "ppo"
+    assert loaded.loaded_episode == 12
+    assert np.allclose(agent.q_values(state), loaded.q_values(state))
+
+
+def test_ppo_short_training_run(tmp_path):
+    from snakelab.train import train
+    out = tmp_path / "ppo"
+    agent, rows = train("ppo", 0, small_hp(episodes=3, ckpt_every=1,
+                                             ppo_epochs=2, ppo_minibatch_size=16),
+                        str(out), verbose=False)
+    assert agent.variant == "ppo"
+    assert len(rows) == 3
+    assert (out / "final.pt").exists()

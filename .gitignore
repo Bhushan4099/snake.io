@@ -28,3 +28,11 @@ dist/
 # results/ is kept (plots, tables, final.pt models: ~9 MB) so the repo works without retraining.
 results_quick/
 *.log
+
+# Local tooling / scratch
+.claude/settings.local.json
+.coverage
+htmlcov/
+*.tmp
+*.bak
+.env

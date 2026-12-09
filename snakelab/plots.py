@@ -5,8 +5,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-COLORS = {"dqn": "#1f77b4", "double": "#d95f02", "random": "#7f7f7f"}
-LABELS = {"dqn": "DQN", "double": "Double DQN", "random": "Random"}
+COLORS = {"dqn": "#1f77b4", "double": "#d95f02", "ppo": "#2ca02c", "random": "#7f7f7f"}
+LABELS = {"dqn": "DQN", "double": "Double DQN", "ppo": "PPO", "random": "Random"}
 
 
 def moving_average(x, w=50):

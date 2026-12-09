@@ -27,6 +27,15 @@ class HParams:
     hidden: int = 128
     grad_clip: float = 10.0
     ckpt_every: int = 50          # save a checkpoint every N episodes (+ final)
+    ppo_clip: float = 0.2
+    ppo_epochs: int = 10
+    ppo_minibatch_size: int = 64
+    ppo_entropy_coef: float = 0.01
+    ppo_value_coef: float = 0.5
+    ppo_lr: float = 1e-3            # PPO has its own LR so DQN's `lr` is untouched
+    ppo_rollout_steps: int = 512    # on-policy transitions per update (spans episodes)
+    ppo_gae_lambda: float = 0.95
+    ppo_max_grad_norm: float = 0.5
 
     def to_dict(self):
         return asdict(self)
