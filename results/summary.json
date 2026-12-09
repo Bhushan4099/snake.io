@@ -24,9 +24,37 @@
       "eps_decay": 0.99,
       "hidden": 128,
       "grad_clip": 10.0,
-      "ckpt_every": 50
+      "ckpt_every": 50,
+      "ppo_clip": 0.2,
+      "ppo_epochs": 10,
+      "ppo_minibatch_size": 64,
+      "ppo_entropy_coef": 0.01,
+      "ppo_value_coef": 0.5,
+      "ppo_lr": 0.001,
+      "ppo_rollout_steps": 512,
+      "ppo_gae_lambda": 0.95,
+      "ppo_max_grad_norm": 0.5
     },
-    "timing": {},
+    "timing": {
+      "wall_seconds": 137.6,
+      "per_run_seconds": {
+        "dqn_seed0": 41.2,
+        "double_seed0": 39.3,
+        "ppo_seed0": 25.4,
+        "dqn_seed1": 38.6,
+        "double_seed1": 37.9,
+        "ppo_seed1": 22.1,
+        "dqn_seed2": 36.3,
+        "double_seed2": 38.4,
+        "ppo_seed2": 20.6,
+        "dqn_seed3": 36.4,
+        "double_seed3": 37.5,
+        "ppo_seed3": 20.9,
+        "dqn_seed4": 35.6,
+        "double_seed4": 35.2,
+        "ppo_seed4": 20.0
+      }
+    },
     "grid": [
       12,
       12
@@ -42,17 +70,17 @@
         4
       ],
       "seed_means": [
-        22.38,
-        21.55,
-        22.16,
-        21.69,
-        20.5
+        22.14,
+        20.73,
+        20.32,
+        21.15,
+        21.37
       ],
-      "mean_of_seed_means": 21.656,
-      "std_across_seeds": 0.7291981897947908,
-      "min_seed_mean": 20.5,
-      "max_seed_mean": 22.38,
-      "pooled_max_score": 46,
+      "mean_of_seed_means": 21.142000000000003,
+      "std_across_seeds": 0.688018895089372,
+      "min_seed_mean": 20.32,
+      "max_seed_mean": 22.14,
+      "pooled_max_score": 44,
       "n_eval_episodes_per_seed": 100
     },
     "double": {
@@ -64,17 +92,39 @@
         4
       ],
       "seed_means": [
-        20.78,
-        19.88,
-        20.13,
-        21.17,
-        20.82
+        20.22,
+        21.91,
+        20.59,
+        21.77,
+        20.98
       ],
-      "mean_of_seed_means": 20.556,
-      "std_across_seeds": 0.5327569802452158,
-      "min_seed_mean": 19.88,
-      "max_seed_mean": 21.17,
+      "mean_of_seed_means": 21.094,
+      "std_across_seeds": 0.7337778955515084,
+      "min_seed_mean": 20.22,
+      "max_seed_mean": 21.91,
       "pooled_max_score": 48,
+      "n_eval_episodes_per_seed": 100
+    },
+    "ppo": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "seed_means": [
+        13.1,
+        9.43,
+        9.58,
+        9.24,
+        5.94
+      ],
+      "mean_of_seed_means": 9.458,
+      "std_across_seeds": 2.5349398414952566,
+      "min_seed_mean": 5.94,
+      "max_seed_mean": 13.1,
+      "pooled_max_score": 33,
       "n_eval_episodes_per_seed": 100
     },
     "random": {

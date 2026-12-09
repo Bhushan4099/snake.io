@@ -11,12 +11,13 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
 from .agent import DQNAgent
+from .ppo import PPOAgent
 from .config import HParams, EVAL_SEED_BASE
 from .evaluate import run_episodes, agent_policy, random_policy, summarize
 from .train import train
 from . import plots
 
-VARIANTS = ["dqn", "double"]
+VARIANTS = ["dqn", "double", "ppo"]
 
 
 def _train_job(args):
@@ -54,10 +55,11 @@ def _ms(x):
 
 def evaluate_all(out, seeds, n_eval):
     ep_rows, run_rows = [], []
-    per_seed = {"dqn": [], "double": [], "random": []}
+    per_seed = {"dqn": [], "double": [], "ppo": [], "random": []}
     for v in VARIANTS:
         for s in seeds:
-            agent = DQNAgent.load(os.path.join(out, "runs", f"{v}_seed{s}", "final.pt"), seed=s)
+            path = os.path.join(out, "runs", f"{v}_seed{s}", "final.pt")
+            agent = PPOAgent.load(path, seed=s) if v == "ppo" else DQNAgent.load(path, seed=s)
             eps = run_episodes(agent_policy(agent), n_eval)
             ep_rows += [dict(variant=v, seed=s, **e) for e in eps]
             sm = summarize(eps)
@@ -97,7 +99,7 @@ def compare_checkpoints(out, seeds, n_eval):
             d = os.path.join(out, "runs", f"{v}_seed{s}", "checkpoints")
             for p in sorted(glob.glob(os.path.join(d, "ep*.pt"))):
                 ep = int(re.search(r"ep(\d+)\.pt", p).group(1))
-                agent = DQNAgent.load(p, seed=s)
+                agent = PPOAgent.load(p, seed=s) if v == "ppo" else DQNAgent.load(p, seed=s)
                 sm = summarize(run_episodes(agent_policy(agent), n_eval))
                 rows.append(dict(variant=v, seed=s, checkpoint_episode=ep,
                                  mean_score=sm["mean_score"], std_score=sm["std_score"],
@@ -133,7 +135,7 @@ def results_markdown(agg, meta, ckpt_md):
     n = meta["n_seeds"]
     L = ["| Policy | Seeds | Train episodes | Eval episodes / seed | Mean eval score (mean of seed means) | Std across seeds | Min..Max seed mean | Max single-game score |",
          "|---|---|---|---|---|---|---|---|"]
-    for name in ("random", "dqn", "double"):
+    for name in ("random", "dqn", "double", "ppo"):
         a = agg[name]
         te = "n/a" if name == "random" else str(meta["episodes"])
         L.append(f"| {plots.LABELS[name]} | {n} | {te} | {a['n_eval_episodes_per_seed']} | "
@@ -142,7 +144,7 @@ def results_markdown(agg, meta, ckpt_md):
     per = ["", "Per-seed mean scores (each over %d eval games):" % meta["n_eval"], "",
            "| Policy | " + " | ".join(f"seed {s}" for s in meta["seeds"]) + " |",
            "|---|" + "---|" * len(meta["seeds"])]
-    for name in ("random", "dqn", "double"):
+    for name in ("random", "dqn", "double", "ppo"):
         per.append(f"| {plots.LABELS[name]} | " + " | ".join(f"{x:.2f}" for x in agg[name]["seed_means"]) + " |")
     return "\n".join(L + per + ["", "Checkpoint comparison (mean ± std across seeds of per-checkpoint mean eval score):", "", ckpt_md])
 

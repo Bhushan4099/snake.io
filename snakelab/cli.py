@@ -18,7 +18,7 @@ def build_parser():
     a = sub.add_parser("autoplay", help="AI Auto Play (Pygame, speed slider, Q-values)")
     a.add_argument("--checkpoint", default=_default_ckpt())
     t = sub.add_parser("train", help="Train DQN (headless)")
-    t.add_argument("--variant", choices=["dqn", "double"], default="dqn")
+    t.add_argument("--variant", choices=["dqn", "double", "ppo"], default="dqn")
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--episodes", type=int, default=500)
     t.add_argument("--out", default=None, help="default results/runs/<variant>_seed<seed>")
@@ -53,9 +53,9 @@ def main(argv=None):
         train(args.variant, args.seed, HParams(episodes=args.episodes), out, verbose=True)
         print("saved to", out)
     elif cmd == "evaluate":
-        from .agent import DQNAgent
+        from .agent import load_agent
         from .evaluate import run_episodes, agent_policy, random_policy, summarize
-        a = summarize(run_episodes(agent_policy(DQNAgent.load(args.checkpoint)), args.episodes))
+        a = summarize(run_episodes(agent_policy(load_agent(args.checkpoint)), args.episodes))
         b = summarize(run_episodes(random_policy(0), args.episodes))
         print(f"{'policy':8s} {'mean':>7s} {'std':>7s} {'max':>5s}  causes")
         for n, s in (("agent", a), ("random", b)):
@@ -66,11 +66,11 @@ def main(argv=None):
         print(f"random baseline over {s['n']} games: mean {s['mean_score']:.2f} std {s['std_score']:.2f} max {s['max_score']} causes {s['causes']}")
     elif cmd == "compare":
         import glob
-        from .agent import DQNAgent
+        from .agent import load_agent
         from .evaluate import run_episodes, agent_policy, summarize
         print(f"{'checkpoint':14s} {'mean':>7s} {'std':>7s} {'max':>5s}")
         for pth in sorted(glob.glob(os.path.join(args.dir, "*.pt"))):
-            s = summarize(run_episodes(agent_policy(DQNAgent.load(pth)), args.episodes))
+            s = summarize(run_episodes(agent_policy(load_agent(pth)), args.episodes))
             print(f"{os.path.basename(pth):14s} {s['mean_score']:7.2f} {s['std_score']:7.2f} {s['max_score']:5d}")
     elif cmd == "run-all":
         import run_all

@@ -1,6 +1,6 @@
 # Snake AI Lab
 
-A Deep Q-Network (DQN) agent that learns to play Snake on a 12x12 grid, compared against Double DQN and a random
+A Deep reinforcement-learning lab that compares DQN, Double DQN, and PPO agents on a 12x12 Snake grid against a random
 baseline. It has a headless training and evaluation pipeline, seed-averaged results, training curves, a checkpoint
 comparison and a Pygame front end (menu, Manual Play, AI Auto Play with live Q-values).
 
@@ -32,7 +32,7 @@ Each command creates a virtual environment if there is none (`.venv312` on Windo
 requirements once (CPU-only PyTorch first), runs the test suite, then runs the pipeline or opens the UI.
 The first run downloads PyTorch, so it takes longer.
 
-- **Quick mode** trains 2 seeds x {DQN, Double DQN} x 60 episodes and evaluates on 20 games each. It writes only to
+- **Quick mode** trains 2 seeds x {DQN, Double DQN, PPO} x 60 episodes and evaluates on 20 games each. It writes only to
   `results_quick/` and never touches `results/` or this README (`run_all.py` refuses `--quick` with `--out results`).
   Quick-mode scores (around 8) are a smoke test, not results.
 - **Full mode** reruns the reported protocol (5 seeds x 2 variants x 500 episodes, 100 eval games per run). It
@@ -48,6 +48,7 @@ The trained models in `results/runs/` are committed, so the UI and evaluation wo
 - Headless Snake environment (`snakelab/env.py`, no Pygame): 12x12 grid, walls kill, 3 relative actions
   (straight / left / right), hand-designed 19-feature state.
 - DQN with experience replay and a target network; Double DQN as an ablation with identical hyperparameters.
+- PPO actor-critic training (PPO-Clip, GAE(0.95), 512-step rollouts spanning episodes, entropy regularization).
 - One-command pipeline: training of all (variant, seed) runs in parallel, greedy evaluation on fixed-seed games,
   random baseline on the same games, checkpoint comparison, CSV/JSON/Markdown tables and plots.
 - Pygame UI (black/blue/red pixel theme, bitmap font):
@@ -80,6 +81,7 @@ snake-ai-lab/
 │   ├── env.py           # game rules + 19 features (no Pygame)
 │   ├── replay.py        # uniform replay buffer
 │   ├── agent.py         # DQN / Double DQN agent (MLP, targets, save/load)
+│   ├── ppo.py           # PPO actor-critic agent (clipped policy updates)
 │   ├── train.py         # training loop, logs, checkpoints
 │   ├── evaluate.py      # greedy / random evaluation on fixed seeds
 │   ├── pipeline.py      # run_all logic, tables, README results block
@@ -204,6 +206,35 @@ terminal in the TD target (a simplification: it is really a time-limit truncatio
 The only difference between the variants is `DQNAgent.compute_targets`: DQN uses `max_a' Q_target(s',a')`,
 Double DQN uses `Q_target(s', argmax_a' Q_online(s',a'))`.
 
+### PPO hyperparameters
+
+| Parameter | Value |
+|---|---|
+| Network | shared MLP 19 -> 128 -> 128 (Tanh, orthogonal init) -> actor head (3 logits) + critic head (1) |
+| Optimizer | Adam, lr 1e-3 (`ppo_lr`, separate from DQN `lr`), eps 1e-5, grad-norm clip 0.5 |
+| Discount / GAE | gamma 0.95 (same as DQN), lambda 0.95; final state bootstrapped with V(s) unless terminal |
+| Rollout / update | 512 on-policy transitions per update, 10 epochs, minibatch 64, clip 0.2 |
+| Loss | clipped surrogate + 0.5 x value MSE - 0.01 x entropy; advantages normalized per rollout |
+| Evaluation | greedy argmax of the policy logits, same env seeds as DQN |
+
+PPO development sweep (exploratory, `train("ppo")` x seeds 0,1, 500 training episodes, 20 eval games per seed,
+run on 2026-12-09; not part of the reported results table):
+
+| Config change from the earlier defaults (256-step rollout, 4 epochs) | Seed means |
+|---|---|
+| none | 0.70, 1.15 |
+| rollout 128 | 0.15, 0.05 |
+| rollout 128, 8 epochs | 1.25, 0.65 |
+| **rollout 512, 10 epochs (now default)** | **10.90, 8.85** |
+| lr 3e-4 | 0.00, 0.00 |
+| gamma 0.99 | 0.00, 0.15 |
+
+The original PPO update ran once per episode on Monte Carlo returns. Early Snake episodes are only ~10 steps long, so
+each update used a tiny, noisy batch. Fixed-length multi-episode rollouts with GAE fixed this.
+**Quick mode (60 episodes) is too short for PPO**: it collects only a few thousand transitions, i.e. 1-3 PPO updates,
+so quick-mode PPO scores (~0) stay at the random baseline while DQN, which updates every step, already reaches ~8.7.
+Use the full 500-episode protocol to compare PPO.
+
 ## Results
 
 Produced by `python run_all.py --seeds 5` (training), then `python run_all.py --skip-train --seeds 5`
@@ -215,60 +246,68 @@ of the per-seed means. The block between the markers is rewritten by a full run.
 | Policy | Seeds | Train episodes | Eval episodes / seed | Mean eval score (mean of seed means) | Std across seeds | Min..Max seed mean | Max single-game score |
 |---|---|---|---|---|---|---|---|
 | Random | 5 | n/a | 100 | 0.15 | 0.05 | 0.08..0.23 | 2 |
-| DQN | 5 | 500 | 100 | 21.66 | 0.73 | 20.50..22.38 | 46 |
-| Double DQN | 5 | 500 | 100 | 20.56 | 0.53 | 19.88..21.17 | 48 |
+| DQN | 5 | 500 | 100 | 21.14 | 0.69 | 20.32..22.14 | 44 |
+| Double DQN | 5 | 500 | 100 | 21.09 | 0.73 | 20.22..21.91 | 48 |
+| PPO | 5 | 500 | 100 | 9.46 | 2.53 | 5.94..13.10 | 33 |
 
 Per-seed mean scores (each over 100 eval games):
 
 | Policy | seed 0 | seed 1 | seed 2 | seed 3 | seed 4 |
 |---|---|---|---|---|---|
 | Random | 0.14 | 0.08 | 0.23 | 0.16 | 0.13 |
-| DQN | 22.38 | 21.55 | 22.16 | 21.69 | 20.50 |
-| Double DQN | 20.78 | 19.88 | 20.13 | 21.17 | 20.82 |
+| DQN | 22.14 | 20.73 | 20.32 | 21.15 | 21.37 |
+| Double DQN | 20.22 | 21.91 | 20.59 | 21.77 | 20.98 |
+| PPO | 13.10 | 9.43 | 9.58 | 9.24 | 5.94 |
 
 Checkpoint comparison (mean ± std across seeds of per-checkpoint mean eval score):
 
-| Checkpoint (episode) | DQN | Double DQN |
-|---|---|---|
-| 50 | 11.14 ± 1.80 | 9.02 ± 2.77 |
-| 100 | 12.24 ± 5.74 | 12.78 ± 3.14 |
-| 150 | 15.09 ± 1.99 | 14.26 ± 3.46 |
-| 200 | 17.40 ± 2.36 | 16.66 ± 2.59 |
-| 250 | 18.67 ± 1.62 | 18.97 ± 1.01 |
-| 300 | 20.22 ± 1.61 | 19.87 ± 1.19 |
-| 350 | 19.95 ± 0.89 | 19.96 ± 0.95 |
-| 400 | 19.66 ± 0.68 | 20.95 ± 1.07 |
-| 450 | 21.22 ± 1.00 | 20.62 ± 0.96 |
-| 500 | 21.66 ± 0.73 | 20.56 ± 0.53 |
+| Checkpoint (episode) | DQN | Double DQN | PPO |
+|---|---|---|---|
+| 50 | 11.53 ± 2.60 | 10.00 ± 4.33 | 0.10 ± 0.02 |
+| 100 | 11.95 ± 5.35 | 13.24 ± 3.05 | 0.35 ± 0.32 |
+| 150 | 14.84 ± 1.90 | 15.41 ± 1.89 | 0.62 ± 0.31 |
+| 200 | 16.58 ± 4.06 | 15.77 ± 1.64 | 1.14 ± 0.45 |
+| 250 | 19.77 ± 0.17 | 19.29 ± 0.96 | 3.00 ± 1.43 |
+| 300 | 21.03 ± 1.02 | 19.76 ± 1.77 | 6.22 ± 2.16 |
+| 350 | 20.86 ± 0.96 | 20.57 ± 1.39 | 6.83 ± 3.31 |
+| 400 | 20.82 ± 1.10 | 21.00 ± 1.40 | 8.36 ± 2.21 |
+| 450 | 21.13 ± 0.79 | 21.41 ± 1.02 | 8.93 ± 2.11 |
+| 500 | 21.14 ± 0.69 | 21.09 ± 0.73 | 9.46 ± 2.54 |
 
 _Generated by `python run_all.py` from `results/summary.json`; 5 seeds, 500 training episodes, 100 eval episodes per seed._
 <!-- RESULTS_END -->
 
-Plots in `results/plots/`: `training_curves_dqn_seed0.png`, `training_curves_double_seed0.png` (score with moving
+Plots in `results/plots/`: `training_curves_dqn_seed0.png`, `training_curves_double_seed0.png`, `training_curves_ppo_seed0.png` (score with moving
 average, loss, epsilon), `training_dqn_vs_double.png` (seed-averaged training curves), `eval_scores.png`,
 `checkpoint_compare.png`. Per-game and per-run data: `results/eval_episodes.csv`, `results/eval_per_run.csv`.
 
 **Reading the results honestly:**
 
-- Both trained agents are far above the random baseline.
+- All three trained agents are far above the random baseline.
 - **Double DQN did not beat DQN** in this run: its mean of seed means is lower, the per-seed ranges partly overlap,
   and with 5 seeds and **no significance test** neither variant can be called better.
-- Trained agents mostly die by running into their own body (435 of 500 DQN eval games, 461 of 500 Double DQN games;
-  the rest hit a wall). No evaluation game ended by starvation and none filled the board.
-- The max single-game scores (46, 48) are single games, not typical performance.
+- Trained agents mostly die by running into their own body (449 of 500 DQN eval games, 439 of 500 Double DQN games;
+  the rest hit a wall). No DQN/Double DQN evaluation game ended by starvation and no game by any policy filled the board.
+- The max single-game scores (44, 48, 33) are single games, not typical performance.
 - The checkpoint table uses the same evaluation games as the headline, so picking the best checkpoint from it would be
   optimistic; the headline uses the final checkpoint only.
+- **PPO (9.46) is clearly below DQN and Double DQN (~21.1)** under this fixed 500-episode budget, with a much larger
+  spread across seeds (5.94..13.10). Its checkpoint curve is still rising steeply at episode 500, so this is a
+  sample-efficiency gap under this protocol, not a converged comparison. PPO's greedy policy also starves in 144 of
+  500 games (it loops without reaching food), which neither DQN variant does.
+- PPO settings were chosen from a small exploratory sweep (see "PPO hyperparameters"); DQN settings were not tuned.
 - Scores are still rising slowly at episode 500 (see the plots); 500 episodes is the protocol, not convergence.
 
 ## Tests
 
 ```bash
-python -m pytest -q        # 35 tests; SDL_VIDEODRIVER=dummy is set automatically by tests/conftest.py
+python -m pytest -q        # 56 tests; SDL_VIDEODRIVER=dummy is set automatically by tests/conftest.py
 ```
 
 Covers movement, relative turns, wall/body collisions, the tail-vacating rule, food/growth, starvation, the 19-feature
 vector (shape, dtype and hand-computed values), the replay buffer, the agent (Q shape, epsilon, target sync, DQN vs
-Double DQN targets checked by hand, save/load, seeded reproducibility) and headless Pygame smoke tests.
+Double DQN targets checked by hand, save/load, seeded reproducibility), PPO (GAE checked by hand, rollout/update cycle,
+clipped update, save/load, checkpoint evaluation, reproducible DQN/Double/PPO comparison) and headless Pygame smoke tests.
 The one-command scripts run the suite before the pipeline.
 
 ## Limitations and future work
@@ -278,7 +317,8 @@ The one-command scripts run the suite before the pipeline.
 | Statistical significance testing, more seeds, longer training, hyperparameter sweeps | Future work |
 | Starvation treated as terminal instead of as a time-limit truncation | Known simplification |
 | Hand-designed 19-feature state (no learning from raw pixels / grid) | By design; grid input is future work |
-| Other RL methods (dueling networks, prioritized replay, PPO, ...) | Future work |
+| PPO trained longer than 500 episodes / tuned further | Future work |
+| Other RL methods (dueling networks, prioritized replay, ...) | Future work |
 | Optimal / board-filling play | Not achieved |
 | The 19 features checked against hand-built boards beyond the unit tests | Not done |
 | ESP32 deployment | Future work (nothing built or tested) |

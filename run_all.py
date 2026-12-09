@@ -1,4 +1,4 @@
-"""One command: train (DQN + Double DQN x seeds), evaluate vs random, compare checkpoints,
+"""One command: train (DQN + Double DQN + PPO x seeds), evaluate vs random, compare checkpoints,
 regenerate plots and tables.
 
   python run_all.py            # full protocol: 3 seeds x 2 variants x 500 episodes, 100 eval games

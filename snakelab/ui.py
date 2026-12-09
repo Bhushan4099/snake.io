@@ -151,12 +151,12 @@ def self_x(sc):
 def run_autoplay(checkpoint=DEFAULT_CKPT, max_frames=None, screen=None):
     """Trained agent plays greedily; Q-values for the 3 actions are drawn live.
     Speed slider (drag) or +/- keys; SPACE pauses; R resets; ESC returns."""
-    from .agent import DQNAgent
+    from .agent import load_agent
     sc = screen or Screen()
     if not os.path.exists(checkpoint):
         return _message(sc, f"No checkpoint at {checkpoint}",
                         "Train first: python main.py train", max_frames)
-    agent = DQNAgent.load(checkpoint)
+    agent = load_agent(checkpoint)
     env = SnakeEnv()
     state = env.get_state()
     paused, acc, frames = False, 0.0, 0

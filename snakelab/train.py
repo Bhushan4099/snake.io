@@ -6,6 +6,7 @@ import numpy as np
 import torch
 
 from .agent import DQNAgent
+from .ppo import PPOAgent
 from .config import HParams
 from .env import SnakeEnv
 
@@ -21,7 +22,12 @@ def train(variant="dqn", seed=0, hp: HParams = None, out_dir=None,
     hp = hp or HParams()
     torch.set_num_threads(1)
     env = SnakeEnv(seed=seed)
-    agent = DQNAgent(variant, hp, seed=seed)
+    if variant in ("dqn", "double"):
+        agent = DQNAgent(variant, hp, seed=seed)
+    elif variant == "ppo":
+        agent = PPOAgent(hp, seed=seed)
+    else:
+        raise ValueError(f"unknown variant: {variant}")
     rows = []
     ck_dir = None
     if out_dir:
@@ -37,7 +43,7 @@ def train(variant="dqn", seed=0, hp: HParams = None, out_dir=None,
             a = agent.act(s)
             s2, r, done, info = env.step(a)
             agent.remember(s, a, r, s2, done)
-            loss = agent.learn()
+            loss = agent.learn()  # DQN: per-step update; PPO: update when rollout is full
             if loss is not None:
                 losses.append(loss)
             s, total_r = s2, total_r + r
