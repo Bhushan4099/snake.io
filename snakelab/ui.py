@@ -32,7 +32,16 @@ KEYS = {pygame.K_UP: UP, pygame.K_w: UP, pygame.K_RIGHT: RIGHT, pygame.K_d: RIGH
         pygame.K_DOWN: DOWN, pygame.K_s: DOWN, pygame.K_LEFT: LEFT, pygame.K_a: LEFT}
 PLUS_KEYS = (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS)
 MINUS_KEYS = (pygame.K_MINUS, pygame.K_KP_MINUS)
-DEFAULT_CKPT = os.path.join("results", "runs", "dqn_seed0", "final.pt")
+POLICIES = ["dqn", "double", "ppo"]
+POLICY_NAMES = {"dqn": "DQN", "double": "Double DQN", "ppo": "PPO"}
+
+
+def ckpt_for(variant, seed=0):
+    """Default checkpoint the UI uses for a policy (seed 0 final model)."""
+    return os.path.join("results", "runs", f"{variant}_seed{seed}", "final.pt")
+
+
+DEFAULT_CKPT = ckpt_for("dqn")
 
 
 class Slider:
@@ -155,7 +164,7 @@ def run_autoplay(checkpoint=DEFAULT_CKPT, max_frames=None, screen=None):
     sc = screen or Screen()
     if not os.path.exists(checkpoint):
         return _message(sc, f"No checkpoint at {checkpoint}",
-                        "Train first: python main.py train", max_frames)
+                        "Train it first (menu Train, or python main.py train)", max_frames)
     agent = load_agent(checkpoint)
     env = SnakeEnv()
     state = env.get_state()
@@ -188,7 +197,9 @@ def run_autoplay(checkpoint=DEFAULT_CKPT, max_frames=None, screen=None):
         sc.text("AI AUTO PLAY", x, 20, ACC_C, sc.big)
         sc.text(f"{agent.variant.upper()}  CKPT EP {getattr(agent, 'loaded_episode', '?')}", x, 62, DIM_C)
         sc.text(f"SCORE {env.score}  STEPS {env.steps}", x, 90)
-        sc.text("Q-VALUES  RED=CHOSEN", x, 130, DIM_C)
+        # PPO has no Q-values: its bars are the policy's action logits.
+        sc.text(("LOGITS" if agent.variant == "ppo" else "Q-VALUES") + "  RED=CHOSEN",
+                x, 130, DIM_C)
         lo, hi = float(q.min()), float(q.max())
         span = max(hi - lo, 1e-6)
         for i, name in enumerate(ACTION_NAMES):
@@ -264,30 +275,68 @@ def _safe(worker, state):
     state["done"] = True
 
 
-def task_train(state):
-    from .train import train
-    hp = HParams()
-    state["lines"] = [f"Training DQN seed 0, {hp.episodes} episodes", "(headless, CPU)"]
+def make_train_task(variant="dqn", hp=None, out_dir=None):
+    """Worker that trains `variant` seed 0 into its default run folder."""
+    def task(state):
+        from .train import train
+        h = hp or HParams()
+        out = out_dir or os.path.dirname(ckpt_for(variant))
+        name = POLICY_NAMES[variant]
+        state["lines"] = [f"Training {name} seed 0, {h.episodes} episodes", "(headless, CPU)"]
 
-    def prog(ep, total, row):
-        if ep % 10 == 0 or ep == total:
-            state["lines"].append(f"ep {ep}/{total} score {row['score']} eps {row['epsilon']}")
-    train("dqn", 0, hp, os.path.join("results", "runs", "dqn_seed0"),
-          progress=prog, should_stop=lambda: state["stop"])
-    state["lines"].append("done. checkpoint: " + DEFAULT_CKPT)
+        def prog(ep, total, row):
+            if ep % 10 == 0 or ep == total:
+                extra = "" if variant == "ppo" else f" eps {row['epsilon']}"
+                state["lines"].append(f"ep {ep}/{total} score {row['score']}{extra}")
+        train(variant, 0, h, out, progress=prog, should_stop=lambda: state["stop"])
+        state["lines"].append("done. checkpoint: " + os.path.join(out, "final.pt"))
+    return task
 
 
-def task_eval(state):
-    from .agent import DQNAgent
-    from .evaluate import run_episodes, agent_policy, random_policy, summarize
-    if not os.path.exists(DEFAULT_CKPT):
-        state["lines"] = [f"No checkpoint at {DEFAULT_CKPT}", "Run Train DQN first."]
+def make_eval_task(variant="dqn", checkpoint=None, n=100):
+    """Worker that evaluates `variant` greedily vs random on the same eval seeds."""
+    def task(state):
+        from .agent import load_agent
+        from .evaluate import run_episodes, agent_policy, random_policy, summarize
+        path = checkpoint or ckpt_for(variant)
+        name = POLICY_NAMES[variant]
+        if not os.path.exists(path):
+            state["lines"] = [f"No checkpoint at {path}", f"Run Train {name} first."]
+            return
+        state["lines"] = [f"Evaluating {name}: {n} greedy episodes..."]
+        a = summarize(run_episodes(agent_policy(load_agent(path)), n))
+        b = summarize(run_episodes(random_policy(0), n))
+        state["lines"] += [f"{name:10s} mean {a['mean_score']:.2f}  std {a['std_score']:.2f}  max {a['max_score']}",
+                           f"{'Random':10s} mean {b['mean_score']:.2f}  std {b['std_score']:.2f}  max {b['max_score']}"]
+    return task
+
+
+def task_eval_all(state, n=100, seeds=(0,), runs_dir=os.path.join("results", "runs")):
+    """Compare every policy's seed-0 final model and the random baseline on the same n games."""
+    from .extended_eval import evaluate_extended, analyse, POLICIES as ALL
+    missing = [v for v in POLICIES if not os.path.exists(os.path.join(runs_dir, f"{v}_seed0", "final.pt"))]
+    if missing:
+        state["lines"] = ["Missing checkpoints: " + ", ".join(POLICY_NAMES[v] for v in missing),
+                          "Train them first."]
         return
-    state["lines"] = ["Evaluating 100 greedy episodes..."]
-    a = summarize(run_episodes(agent_policy(DQNAgent.load(DEFAULT_CKPT)), 100))
-    b = summarize(run_episodes(random_policy(0), 100))
-    state["lines"] += [f"DQN    mean {a['mean_score']:.2f}  std {a['std_score']:.2f}  max {a['max_score']}",
-                       f"Random mean {b['mean_score']:.2f}  std {b['std_score']:.2f}  max {b['max_score']}"]
+    state["lines"] = [f"Evaluating all policies: {n} games each (same seeds)..."]
+    games = evaluate_extended(runs_dir, seeds, n, workers=1)
+    summary, rows = analyse(games, list(seeds))
+    names = dict(POLICY_NAMES, random="Random")
+    for v in ALL:
+        sm = summary[v]
+        state["lines"].append(f"{names[v]:10s} mean {sm['pooled_mean']:6.2f}  median {sm['median']:5.1f}  max {sm['max']}")
+    state["lines"].append("Mann-Whitney p (Holm), A12=P(A>B):")
+    for r in rows:
+        if "random" in (r["a"], r["b"]):
+            continue
+        p = r["p_mw_holm"]
+        state["lines"].append(f"{names[r['a']]} vs {names[r['b']]}: p {'<0.001' if p < 0.001 else f'{p:.3f}'}  A12 {r['a12']:.2f}")
+    state["lines"].append("Seed-0 models only. All seeds: main.py evaluate --all")
+
+
+task_train = make_train_task("dqn")   # kept for backward compatibility
+task_eval = make_eval_task("dqn")
 
 
 def task_random(state):
@@ -298,51 +347,77 @@ def task_random(state):
                        f"causes: {b['causes']}"]
 
 
-MENU = [("Manual Play", "manual"), ("Train DQN", "train"), ("AI Auto Play", "auto"),
-        ("Evaluate DQN", "eval"), ("Random Baseline", "random"), ("Quit", "quit")]
+MENU_KEYS = ["policy", "manual", "train", "auto", "eval", "evalall", "random", "quit"]
+ROW_Y, ROW_H = 80, 36
 
 
-def run_menu(max_frames=None, checkpoint=DEFAULT_CKPT, screen=None):
+def menu_labels(variant):
+    name = POLICY_NAMES[variant]
+    return {"policy": f"Policy: < {name} >", "manual": "Manual Play", "train": f"Train {name}",
+            "auto": f"AI Auto Play ({name})", "eval": f"Evaluate {name}", "evalall": "Evaluate All (compare)",
+            "random": "Random Baseline", "quit": "Quit"}
+
+
+def run_menu(max_frames=None, checkpoint=None, screen=None, policy="dqn"):
+    """Main menu. The Policy row (LEFT/RIGHT, ENTER or click) picks DQN / Double DQN / PPO;
+    Train, AI Auto Play and Evaluate then use that policy's seed-0 checkpoint.
+    `checkpoint` (from --checkpoint) overrides the Auto Play model for the starting policy.
+    Returns the selected policy when the menu closes."""
     sc = screen or Screen()
     sel, frames = 0, 0
+    pi = POLICIES.index(policy)
     while True:
         sc.clock.tick(30)
         frames += 1
         choice = None
+        variant = POLICIES[pi]
         for e in pygame.event.get():
             if _quit_event(e):
-                return
+                return variant
             if e.type == pygame.KEYDOWN:
                 if e.key in (pygame.K_UP, pygame.K_w):
-                    sel = (sel - 1) % len(MENU)
+                    sel = (sel - 1) % len(MENU_KEYS)
                 elif e.key in (pygame.K_DOWN, pygame.K_s):
-                    sel = (sel + 1) % len(MENU)
+                    sel = (sel + 1) % len(MENU_KEYS)
+                elif e.key in (pygame.K_LEFT, pygame.K_a, pygame.K_RIGHT, pygame.K_d) and MENU_KEYS[sel] == "policy":
+                    step = -1 if e.key in (pygame.K_LEFT, pygame.K_a) else 1
+                    pi = (pi + step) % len(POLICIES)
                 elif e.key in (pygame.K_RETURN, pygame.K_SPACE):
-                    choice = MENU[sel][1]
+                    choice = MENU_KEYS[sel]
                 elif e.key == pygame.K_ESCAPE:
-                    return
+                    return variant
             if e.type == pygame.MOUSEBUTTONDOWN:
-                for i in range(len(MENU)):
-                    if pygame.Rect(40, 90 + i * 46, 320, 40).collidepoint(e.pos):
-                        sel, choice = i, MENU[i][1]
+                for i in range(len(MENU_KEYS)):
+                    if pygame.Rect(40, ROW_Y + i * ROW_H, 340, ROW_H - 6).collidepoint(e.pos):
+                        sel, choice = i, MENU_KEYS[i]
         if choice == "quit":
-            return
-        if choice:
+            return variant
+        if choice == "policy":
+            pi = (pi + 1) % len(POLICIES)
+        elif choice:
+            variant = POLICIES[pi]
+            name = POLICY_NAMES[variant]
+            ck = checkpoint if (checkpoint and variant == policy) else ckpt_for(variant)
             r = {"manual": lambda: run_manual(screen=sc),
-                 "auto": lambda: run_autoplay(checkpoint, screen=sc),
-                 "train": lambda: run_task_screen("Train DQN", task_train, screen=sc),
-                 "eval": lambda: run_task_screen("Evaluate DQN", task_eval, screen=sc),
+                 "auto": lambda: run_autoplay(ck, screen=sc),
+                 "train": lambda: run_task_screen(f"Train {name}", make_train_task(variant), screen=sc),
+                 "eval": lambda: run_task_screen(f"Evaluate {name}", make_eval_task(variant, ck), screen=sc),
+                 "evalall": lambda: run_task_screen("Evaluate All", task_eval_all, screen=sc),
                  "random": lambda: run_task_screen("Random Baseline", task_random, screen=sc)}[choice]()
             if r == "quit":
-                return
+                return variant
+        labels = menu_labels(POLICIES[pi])
         sc.surf.fill(BG)
-        sc.text("SNAKE AI LAB", 40, 30, ACC_C, sc.big)
-        for i, (label, _) in enumerate(MENU):
-            rect = pygame.Rect(40, 90 + i * 46, 320, 40)
+        sc.text("SNAKE AI LAB", 40, 26, ACC_C, sc.big)
+        for i, key in enumerate(MENU_KEYS):
+            rect = pygame.Rect(40, ROW_Y + i * ROW_H, 340, ROW_H - 6)
             on = i == sel
             pygame.draw.rect(sc.surf, RED if on else DIM, rect, 2)
-            sc.text(("> " if on else "  ") + label.upper(), 56, 102 + i * 46, RED if on else BLUE)
-        sc.text("UP/DOWN + ENTER, OR CLICK", 40, 90 + len(MENU) * 46 + 6, DIM_C)
+            color = RED if on else (ACC_C if key == "policy" else BLUE)
+            sc.text(("> " if on else "  ") + labels[key].upper(), 56, ROW_Y + 8 + i * ROW_H, color)
+        hint_y = ROW_Y + len(MENU_KEYS) * ROW_H + 4
+        sc.text("UP/DOWN + ENTER, OR CLICK", 40, hint_y, DIM_C)
+        sc.text("LEFT/RIGHT ON POLICY: SWITCH", 40, hint_y + 22, DIM_C)
         pygame.display.flip()
         if max_frames is not None and frames >= max_frames:
-            return
+            return POLICIES[pi]

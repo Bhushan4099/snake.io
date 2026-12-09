@@ -25,7 +25,9 @@ dist/
 *.egg-info/
 
 # Generated project output
-# results/ is kept (plots, tables, final.pt models: ~9 MB) so the repo works without retraining.
+# results/ is kept (plots, tables, CSVs and the 15 trained final.pt models) so the repo works without retraining.
+# Intermediate per-episode checkpoints are NOT published (150 files, ~12 MB); `python run_all.py` recreates them.
+results/runs/*/checkpoints/
 results_quick/
 *.log
 

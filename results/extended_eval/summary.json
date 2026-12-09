@@ -1,0 +1,185 @@
+{
+  "meta": {
+    "n_seeds": 5,
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "n_games": 1000,
+    "base_seed": 2000000,
+    "runs_dir": "results/runs",
+    "seconds": 143.6
+  },
+  "summary": {
+    "random": {
+      "seed_means": [
+        0.158,
+        0.191,
+        0.153,
+        0.17,
+        0.15
+      ],
+      "mean_of_seed_means": 0.16440000000000002,
+      "std_across_seeds": 0.016712270940838655,
+      "pooled_mean": 0.1644,
+      "pooled_ci95": [
+        0.153195,
+        0.1762
+      ],
+      "median": 0.0,
+      "max": 3,
+      "mean_steps": 28.1306,
+      "causes": {
+        "wall": 4949,
+        "starved": 15,
+        "body": 36
+      },
+      "n_games": 5000
+    },
+    "dqn": {
+      "seed_means": [
+        15.978,
+        20.039,
+        21.266,
+        21.25,
+        21.802
+      ],
+      "mean_of_seed_means": 20.067,
+      "std_across_seeds": 2.375290508548375,
+      "pooled_mean": 20.067,
+      "pooled_ci95": [
+        19.8614,
+        20.2696
+      ],
+      "median": 20.0,
+      "max": 45,
+      "mean_steps": 192.697,
+      "causes": {
+        "body": 4521,
+        "wall": 477,
+        "starved": 2
+      },
+      "n_games": 5000
+    },
+    "double": {
+      "seed_means": [
+        20.719,
+        21.289,
+        21.921,
+        21.91,
+        21.931
+      ],
+      "mean_of_seed_means": 21.554,
+      "std_across_seeds": 0.5410646911414563,
+      "pooled_mean": 21.554,
+      "pooled_ci95": [
+        21.342395,
+        21.76101
+      ],
+      "median": 21.0,
+      "max": 49,
+      "mean_steps": 209.5856,
+      "causes": {
+        "body": 4469,
+        "wall": 531
+      },
+      "n_games": 5000
+    },
+    "ppo": {
+      "seed_means": [
+        12.154,
+        10.286,
+        9.408,
+        9.399,
+        5.804
+      ],
+      "mean_of_seed_means": 9.4102,
+      "std_across_seeds": 2.3076109290779496,
+      "pooled_mean": 9.4102,
+      "pooled_ci95": [
+        9.2588,
+        9.559
+      ],
+      "median": 9.0,
+      "max": 35,
+      "mean_steps": 216.5312,
+      "causes": {
+        "body": 2594,
+        "wall": 966,
+        "starved": 1440
+      },
+      "n_games": 5000
+    }
+  },
+  "pairwise": [
+    {
+      "a": "random",
+      "b": "dqn",
+      "diff_seed_means": -19.9026,
+      "p_perm": 0.007936507936507936,
+      "p_mw": 0.0,
+      "z_mw": -90.14721055153626,
+      "a12": 3.856e-05,
+      "p_perm_holm": 0.047619047619047616,
+      "p_mw_holm": 0.0
+    },
+    {
+      "a": "random",
+      "b": "double",
+      "diff_seed_means": -21.389599999999998,
+      "p_perm": 0.007936507936507936,
+      "p_mw": 0.0,
+      "z_mw": -90.14736777517508,
+      "a12": 3.738e-05,
+      "p_perm_holm": 0.047619047619047616,
+      "p_mw_holm": 0.0
+    },
+    {
+      "a": "random",
+      "b": "ppo",
+      "diff_seed_means": -9.2458,
+      "p_perm": 0.007936507936507936,
+      "p_mw": 0.0,
+      "z_mw": -86.80904408640646,
+      "a12": 0.02096472,
+      "p_perm_holm": 0.047619047619047616,
+      "p_mw_holm": 0.0
+    },
+    {
+      "a": "dqn",
+      "b": "double",
+      "diff_seed_means": -1.4869999999999983,
+      "p_perm": 0.1349206349206349,
+      "p_mw": 2.2667300818027954e-22,
+      "z_mw": -9.729062201037767,
+      "a12": 0.44386976,
+      "p_perm_holm": 0.1349206349206349,
+      "p_mw_holm": 2.2667300818027954e-22
+    },
+    {
+      "a": "dqn",
+      "b": "ppo",
+      "diff_seed_means": 10.6568,
+      "p_perm": 0.007936507936507936,
+      "p_mw": 0.0,
+      "z_mw": 64.94520274745594,
+      "a12": 0.8747257,
+      "p_perm_holm": 0.047619047619047616,
+      "p_mw_holm": 0.0
+    },
+    {
+      "a": "double",
+      "b": "ppo",
+      "diff_seed_means": 12.143799999999999,
+      "p_perm": 0.007936507936507936,
+      "p_mw": 0.0,
+      "z_mw": 69.96387972389748,
+      "a12": 0.90372304,
+      "p_perm_holm": 0.047619047619047616,
+      "p_mw_holm": 0.0
+    }
+  ]
+}

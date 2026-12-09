@@ -52,11 +52,16 @@ The trained models in `results/runs/` are committed, so the UI and evaluation wo
 - One-command pipeline: training of all (variant, seed) runs in parallel, greedy evaluation on fixed-seed games,
   random baseline on the same games, checkpoint comparison, CSV/JSON/Markdown tables and plots.
 - Pygame UI (black/blue/red pixel theme, bitmap font):
+  - **Policy selector** (first menu row): LEFT/RIGHT, ENTER or click switches DQN / Double DQN / PPO. Train,
+    AI Auto Play and Evaluate then use that policy's `results/runs/<policy>_seed0/final.pt`.
   - **Manual Play**: arrows/WASD, speed slider (2-30 steps/s, drag or +/-), R restart, ESC menu.
-  - **AI Auto Play**: the trained agent plays; live Q-values for each action with the chosen one highlighted;
+  - **AI Auto Play**: the selected agent plays; live Q-values (DQN / Double DQN) or policy logits (PPO) for each
+    action with the chosen one highlighted;
     speed slider (1-60 steps/s); SPACE pause, R reset.
-  - **Evaluate DQN** and **Random Baseline** from the menu (run headless code in a background thread).
-- pytest suite (35 tests) for the environment, replay buffer, agent and headless UI smoke tests.
+  - **Evaluate All (compare)**: the seed-0 models of every policy and random on the same 100 games, with
+    Mann-Whitney p-values and A12.
+  - **Train**, **Evaluate** (selected policy) and **Random Baseline** from the menu (run headless code in a background thread).
+- pytest suite (75 tests) for the environment, replay buffer, agent and headless UI smoke tests.
 
 ## Screenshots
 
@@ -91,7 +96,7 @@ snake-ai-lab/
 │   ├── ui.py            # Pygame screens and Slider
 │   └── pixelfont.py     # 5x7 bitmap font
 ├── tests/               # pytest suite
-├── results/             # reported full-run outputs (models, CSVs, summary.json, plots)
+├── results/             # reported full-run outputs (final models, CSVs, summary.json, plots)
 ├── results_quick/       # quick-mode outputs (git-ignored)
 └── docs/                # screenshots, methodology, feature table, viva notes, session logs
 ```
@@ -130,11 +135,12 @@ Training and evaluation need no display.
 
 | Mode | Command | What it does |
 |---|---|---|
-| Menu | `python main.py` | Pygame menu with all modes |
+| Menu | `python main.py [menu --policy dqn\|double\|ppo]` | Pygame menu with all modes and the policy selector |
 | Manual Play | `python main.py manual` | You steer (absolute keys are converted to relative actions; a 180-degree reversal is ignored) |
-| AI Auto Play | `python main.py autoplay [--checkpoint path]` | Greedy agent plays with live Q-values |
-| Train | `python main.py train [--variant dqn\|double] [--seed 0] [--episodes 500]` | Headless training; log, checkpoints every 50 episodes, `final.pt` |
+| AI Auto Play | `python main.py autoplay [--checkpoint path]` | Greedy agent (any policy's checkpoint) plays with live Q-values / PPO logits |
+| Train | `python main.py train [--variant dqn\|double\|ppo] [--seed 0] [--episodes 500]` | Headless training; log, checkpoints every 50 episodes, `final.pt` |
 | Evaluate | `python main.py evaluate [--checkpoint path] [--episodes 100]` | Greedy agent vs random baseline on the same seeded games |
+| Evaluate all | `python main.py evaluate --all [--games 1000] [--seeds 5] [--workers 4]` | Random, DQN, Double DQN and PPO on the same games, with significance tests |
 | Random Baseline | `python main.py random` | Uniform random relative actions, 100 games |
 | Checkpoint compare | `python main.py compare --dir <checkpoints dir>` | Evaluates every saved checkpoint of a run |
 | Pipeline | `python run_all.py [--quick]` | Same pipeline the one-command scripts run (no setup, no tests) |
@@ -285,7 +291,8 @@ average, loss, epsilon), `training_dqn_vs_double.png` (seed-averaged training cu
 
 - All three trained agents are far above the random baseline.
 - **Double DQN did not beat DQN** in this run: its mean of seed means is lower, the per-seed ranges partly overlap,
-  and with 5 seeds and **no significance test** neither variant can be called better.
+  and the seed-level permutation test below finds no significant difference (p = 0.135), so neither variant can be
+  called better.
 - Trained agents mostly die by running into their own body (449 of 500 DQN eval games, 439 of 500 Double DQN games;
   the rest hit a wall). No DQN/Double DQN evaluation game ended by starvation and no game by any policy filled the board.
 - The max single-game scores (44, 48, 33) are single games, not typical performance.
@@ -298,10 +305,61 @@ average, loss, epsilon), `training_dqn_vs_double.png` (seed-averaged training cu
 - PPO settings were chosen from a small exploratory sweep (see "PPO hyperparameters"); DQN settings were not tuned.
 - Scores are still rising slowly at episode 500 (see the plots); 500 episodes is the protocol, not convergence.
 
+Only the trained `final.pt` model of each run is in the repository; the intermediate checkpoints
+(`results/runs/*/checkpoints/`, git-ignored) are recreated by `python run_all.py` and are needed only for the
+checkpoint comparison.
+
+### Extended evaluation and significance tests
+
+Produced by `python main.py evaluate --all` (defaults: 5 seeds, 1,000 games per seed, 4 workers; about 2.5 min) from
+the same final models as the table above, no retraining. Outputs: `results/extended_eval/` (`games.csv`,
+`summary.json`, `extended_eval.md`). Tests are dependency-free (`snakelab/stats.py`): an exact permutation test on the
+5 seed means (the unit of replication), a Mann-Whitney U test on the individual games, and a Holm correction over the 6
+pairs.
+
+<!-- EXTENDED_START -->
+Extended evaluation: final models, 5 seeds x 1000 games per seed (env seeds 2000000..2000999, identical for every policy, disjoint from the headline evaluation games).
+
+| Policy | Mean of seed means | Std across seeds | Pooled mean [95% bootstrap CI] | Median | Max | Mean steps | Deaths: body / wall / starved |
+|---|---|---|---|---|---|---|---|
+| Random | 0.16 | 0.02 | 0.16 [0.15, 0.18] | 0.0 | 3 | 28 | 36 / 4949 / 15 |
+| DQN | 20.07 | 2.38 | 20.07 [19.86, 20.27] | 20.0 | 45 | 193 | 4521 / 477 / 2 |
+| Double DQN | 21.55 | 0.54 | 21.55 [21.34, 21.76] | 21.0 | 49 | 210 | 4469 / 531 / 0 |
+| PPO | 9.41 | 2.31 | 9.41 [9.26, 9.56] | 9.0 | 35 | 217 | 2594 / 966 / 1440 |
+
+Pairwise comparisons (Holm-corrected over the pairs; two-sided):
+
+| A vs B | Diff of seed means (A-B) | Exact permutation p (seeds) | Holm | Mann-Whitney p (games) | Holm | A12 = P(A > B) |
+|---|---|---|---|---|---|---|
+| Random vs DQN | -19.90 | 0.008 | 0.048 | < 0.001 | < 0.001 | 0.000 |
+| Random vs Double DQN | -21.39 | 0.008 | 0.048 | < 0.001 | < 0.001 | 0.000 |
+| Random vs PPO | -9.25 | 0.008 | 0.048 | < 0.001 | < 0.001 | 0.021 |
+| DQN vs Double DQN | -1.49 | 0.135 | 0.135 | < 0.001 | < 0.001 | 0.444 |
+| DQN vs PPO | +10.66 | 0.008 | 0.048 | < 0.001 | < 0.001 | 0.875 |
+| Double DQN vs PPO | +12.14 | 0.008 | 0.048 | < 0.001 | < 0.001 | 0.904 |
+
+_With 5 seeds per policy, the smallest possible exact permutation p is 0.0079. The game-level test treats games from one trained model as independent, so its p-values are optimistic._
+<!-- EXTENDED_END -->
+
+Per-seed means (1,000 games each): DQN 15.98 / 20.04 / 21.27 / 21.25 / 21.80; Double DQN 20.72 / 21.29 / 21.92 /
+21.91 / 21.93; PPO 12.15 / 10.29 / 9.41 / 9.40 / 5.80.
+
+**What this supports:**
+
+- Every trained policy beats random, and both DQN variants beat PPO, at the seed level (exact p = 0.008, the smallest
+  possible with 5 vs 5 seeds; Holm-adjusted 0.048, which is the floor for 6 comparisons, so this is borderline and
+  rests on complete separation of the seed means).
+- **DQN vs Double DQN is not significant at the seed level** (p = 0.135). The game-level test says p < 0.001, but it
+  treats 5,000 games from only 5 trained models as independent, so it overstates the evidence. Double DQN's mean is
+  higher and much more consistent across seeds (std 0.54 vs 2.38), mostly because DQN seed 0 is weak (15.98).
+- On the headline 100 games DQN seed 0 scored 22.14, but on these 1,000 fresh games it scored 15.98: 100 games per seed
+  is too few for a stable per-seed estimate, which is why the two tables rank DQN and Double DQN differently.
+- PPO starves in 1,440 of 5,000 games (29%); DQN starves in 2 and Double DQN in 0.
+
 ## Tests
 
 ```bash
-python -m pytest -q        # 56 tests; SDL_VIDEODRIVER=dummy is set automatically by tests/conftest.py
+python -m pytest -q        # 75 tests; SDL_VIDEODRIVER=dummy is set automatically by tests/conftest.py
 ```
 
 Covers movement, relative turns, wall/body collisions, the tail-vacating rule, food/growth, starvation, the 19-feature
@@ -314,7 +372,7 @@ The one-command scripts run the suite before the pipeline.
 
 | Item | Status |
 |---|---|
-| Statistical significance testing, more seeds, longer training, hyperparameter sweeps | Future work |
+| More seeds (5 seeds cap the exact test at p = 0.008), longer training, DQN hyperparameter sweeps | Future work |
 | Starvation treated as terminal instead of as a time-limit truncation | Known simplification |
 | Hand-designed 19-feature state (no learning from raw pixels / grid) | By design; grid input is future work |
 | PPO trained longer than 500 episodes / tuned further | Future work |

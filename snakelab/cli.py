@@ -13,7 +13,9 @@ def _default_ckpt():
 def build_parser():
     p = argparse.ArgumentParser(prog="main.py", description="Snake AI Lab")
     sub = p.add_subparsers(dest="cmd")
-    sub.add_parser("menu", help="Pygame menu (default)")
+    m = sub.add_parser("menu", help="Pygame menu (default)")
+    m.add_argument("--policy", choices=["dqn", "double", "ppo"], default="dqn",
+                   help="policy selected when the menu opens")
     sub.add_parser("manual", help="Manual Play (Pygame)")
     a = sub.add_parser("autoplay", help="AI Auto Play (Pygame, speed slider, Q-values)")
     a.add_argument("--checkpoint", default=_default_ckpt())
@@ -22,9 +24,15 @@ def build_parser():
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--episodes", type=int, default=500)
     t.add_argument("--out", default=None, help="default results/runs/<variant>_seed<seed>")
-    e = sub.add_parser("evaluate", help="Evaluate a checkpoint vs the random baseline")
+    e = sub.add_parser("evaluate", help="Evaluate a checkpoint vs random, or --all policies with significance tests")
     e.add_argument("--checkpoint", default=_default_ckpt())
     e.add_argument("--episodes", type=int, default=100)
+    e.add_argument("--all", action="store_true",
+                   help="compare random, DQN, Double DQN and PPO final models (all seeds) with significance tests")
+    e.add_argument("--games", type=int, default=1000, help="--all: games per (policy, seed)")
+    e.add_argument("--seeds", type=int, default=5, help="--all: number of training seeds (0..N-1)")
+    e.add_argument("--workers", type=int, default=4)
+    e.add_argument("--out", default=os.path.join("results", "extended_eval"))
     r = sub.add_parser("random", help="Random baseline")
     r.add_argument("--episodes", type=int, default=100)
     c = sub.add_parser("compare", help="Tabulate every checkpoint in a checkpoints/ directory")
@@ -41,7 +49,7 @@ def main(argv=None):
     if cmd in ("menu", "manual", "autoplay"):
         from . import ui
         if cmd == "menu":
-            ui.run_menu()
+            ui.run_menu(policy=getattr(args, "policy", "dqn"))
         elif cmd == "manual":
             ui.run_manual()
         else:
@@ -52,6 +60,11 @@ def main(argv=None):
         out = args.out or os.path.join("results", "runs", f"{args.variant}_seed{args.seed}")
         train(args.variant, args.seed, HParams(episodes=args.episodes), out, verbose=True)
         print("saved to", out)
+    elif cmd == "evaluate" and args.all:
+        from .extended_eval import run
+        _, _, md = run(args.out, seeds=tuple(range(args.seeds)), n_games=args.games, workers=args.workers)
+        print(md)
+        print("outputs in", args.out)
     elif cmd == "evaluate":
         from .agent import load_agent
         from .evaluate import run_episodes, agent_policy, random_policy, summarize
